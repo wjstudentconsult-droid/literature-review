@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Literature Review Matrix</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#eaf0f2;--ink:#14232e;--mut:#5a6b76;--ac:#0f6b6b;--am:#c8861d;--line:#cbd6db;--card:#fff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Sarabun,sans-serif}
+header{background:var(--ink);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:1.3rem;margin:0}
+main{max-width:1200px;margin:0 auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:16px}
+h2{font-size:1.1rem;margin:0 0 6px}h3{font-size:1rem;margin:0}
+.hint{color:var(--mut);margin:0 0 12px}
+textarea{width:100%;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:4px;font:14px/1.4 monospace;resize:vertical}
+button{font:inherit;padding:7px 14px;border:1px solid var(--ac);background:#fff;color:var(--ac);border-radius:4px;cursor:pointer}
+button:hover{background:#e3f1f1}
+button.pri{background:var(--ac);color:#fff}button.pri:hover{background:#0b5555}
+button.warn{border-color:var(--am);color:#8a5a0c}button.warn:hover{background:#fbf0dc}
+button:focus-visible,input:focus-visible,td:focus-visible{outline:3px solid var(--am);outline-offset:1px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#msg{margin-top:10px;color:var(--ac);font-weight:600}#fl{color:var(--mut);font-size:.9rem;margin-top:4px}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;margin-top:12px}
+.ct{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.ctl{display:flex;gap:10px;align-items:center}.ctl button{padding:4px 10px;font-size:.9rem}
+.cv{position:relative}
+.sc{overflow:auto;max-height:70vh;border:1px solid var(--line)}
+table{border-collapse:collapse;min-width:1700px;width:100%;font-size:.9rem}
+th,td{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left}
+th{background:var(--ink);color:#fff;position:sticky;top:0;z-index:1}
+td[contenteditable]:hover{background:#f3f8f8}td[contenteditable]:focus{background:#fff8e8}
+th.objective,th.method,th.sample,th.findings,th.limits{background:var(--ac)}
+@media(max-width:520px){#grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+<h1 data-i="title"></h1>
+<button id="lang" aria-label="Language"></button>
+</header>
+<main>
+<section class="card">
+<h2 data-i="step"></h2>
+<p class="hint" data-i="hint"></p>
+<input type="file" id="f" multiple accept=".bib,.ris,.enw,.csv,.txt">
+<div id="fl"></div>
+<textarea id="ta" rows="6"></textarea>
+<div class="row">
+<button class="pri" id="go" data-i="go">ประมวลผลเป็นกราฟ</button>
+<button id="mx">แสดง Literature Review Matrix</button>
+<button id="xl" data-i="xl">ดาวน์โหลด Excel</button>
+<button class="warn" id="rs" data-i="reset">รีเซ็ตหน้า</button>
+</div>
+<div id="msg" role="status"></div>
+</section>
+
+<section id="cs" hidden>
+<label class="row"><input type="checkbox" id="allnum"> <span data-i="allnum"></span></label>
+<div id="grid"></div>
+</section>
+
+<section id="ms" class="card" hidden>
+<h2 data-i="mxt"></h2>
+<p class="hint" data-i="mxh"></p>
+<div class="sc"><table id="tb"></table></div>
+</section>
+</main>
+
+<script>
+const $=s=>document.querySelector(s);
+const TX={
+th:{title:'Literature Review Matrix และกราฟวิเคราะห์จาก Google Scholar',step:'1. นำเข้าข้อมูลจาก My Library',
+hint:'ใน Google Scholar กดดาวบันทึกงาน เปิด My Library เลือกงาน แล้วกด Export (BibTeX, EndNote, RefMan หรือ CSV) จากนั้นอัปโหลดไฟล์ หรือวางข้อความที่ export ในช่องด้านล่าง',
+ph:'วางข้อความ BibTeX / RIS / EndNote / CSV ที่นี่',go:'ประมวลผลเป็นกราฟ',showmx:'แสดง Literature Review Matrix',hidemx:'ซ่อน Literature Review Matrix',
+xl:'ดาวน์โหลด Excel',reset:'รีเซ็ตหน้า',allnum:'แสดงตัวเลขในทุกกราฟ',num:'แสดงตัวเลข',png:'ดาวน์โหลด PNG',
+mxt:'Literature Review Matrix',mxh:'คลิกที่เซลล์เพื่อแก้ไข คอลัมน์สีเขียว (วัตถุประสงค์ ระเบียบวิธี กลุ่มตัวอย่าง ผลการวิจัย ข้อจำกัด) ให้กรอกเอง',
+ok:'อ่านข้อมูลได้ {n} รายการ',empty:'ไม่พบข้อมูล กรุณาเลือกไฟล์หรือวางข้อความที่ export จาก Scholar ก่อน',
+c1:'จำนวนงานวิจัยแต่ละปี',c2:'จำนวนงานวิจัยสะสม',c3:'วารสารที่พบบ่อย 10 อันดับ',c4:'สัดส่วนตามช่วงเวลา (ช่วงละ 5 ปี)',c5:'ผู้แต่งที่พบบ่อย 10 อันดับ',c6:'คำที่พบบ่อยในชื่อเรื่อง 15 อันดับ',c7:'งานที่ถูกอ้างอิงมากที่สุด 10 อันดับ',c8:'ค่าเฉลี่ยการอ้างอิงแต่ละปี',
+h_no:'ที่',h_authors:'ผู้แต่ง',h_year:'ปี',h_title:'ชื่อเรื่อง',h_journal:'วารสาร/แหล่งที่มา',h_doi:'DOI/ลิงก์',h_cites:'จำนวนอ้างอิง',h_objective:'วัตถุประสงค์',h_method:'ระเบียบวิธี',h_sample:'กลุ่มตัวอย่าง',h_findings:'ผลการวิจัย',h_limits:'ข้อจำกัด',lang:'English'},
+en:{title:'Literature Review Matrix and Analysis Charts from Google Scholar',step:'1. Import from My Library',
+hint:'In Google Scholar, star the papers, open My Library, select them and choose Export (BibTeX, EndNote, RefMan or CSV). Then upload the file or paste the exported text below.',
+ph:'Paste BibTeX / RIS / EndNote / CSV text here',go:'Process into charts',showmx:'Show Literature Review Matrix',hidemx:'Hide Literature Review Matrix',
+xl:'Download Excel',reset:'Reset page',allnum:'Show numbers on all charts',num:'Show numbers',png:'Download PNG',
+mxt:'Literature Review Matrix',mxh:'Click a cell to edit it. The green columns (objective, method, sample, findings, limitations) are for you to fill in.',
+ok:'{n} records loaded',empty:'No data found. Choose a file or paste text exported from Scholar first.',
+c1:'Papers per year',c2:'Cumulative papers',c3:'Top 10 journals',c4:'Share by period (5-year bins)',c5:'Top 10 authors',c6:'Top 15 title keywords',c7:'Top 10 most cited papers',c8:'Average citations by year',
+h_no:'No.',h_authors:'Authors',h_year:'Year',h_title:'Title',h_journal:'Journal/Source',h_doi:'DOI/Link',h_cites:'Citations',h_objective:'Objective',h_method:'Method',h_sample:'Sample',h_findings:'Findings',h_limits:'Limitations',lang:'ไทย'}};
+let L='th',recs=[],files=[],charts={},nums={},showMx=false,err=false,D=[];
+const t=k=>TX[L][k];
+
+/* ---------- parsers ---------- */
+const yr=s=>{const m=String(s||'').match(/(1[5-9]\d\d|2[0-6]\d\d)/);if(!m)return null;let y=+m[0];return y>2400?y-543:y};
+const mk=o=>({authors:(o.authors||'').trim(),year:yr(o.year),title:(o.title||'').replace(/\s+/g,' ').trim(),journal:(o.journal||'').trim(),doi:(o.doi||'').trim(),cites:+o.cites||0,objective:'',method:'',sample:'',findings:'',limits:''});
+function parseBib(x){const out=[];x.split(/@(?=\w+\s*\{)/).slice(1).forEach(p=>{const f={};const re=/(\w+)\s*=\s*/g;let m;
+while((m=re.exec(p))){const i=re.lastIndex,c=p[i];let v;
+if(c=='{'){let d=0,j=i;for(;j<p.length;j++){if(p[j]=='{')d++;else if(p[j]=='}'){d--;if(!d)break}}v=p.slice(i+1,j);re.lastIndex=j}
+else if(c=='"'){const j=p.indexOf('"',i+1);v=p.slice(i+1,j);re.lastIndex=j}
+else{const q=p.slice(i).match(/^[^,}\s]+/);v=q?q[0]:'';re.lastIndex=i+v.length}
+f[m[1].toLowerCase()]=v.replace(/[{}]/g,'').replace(/\s+/g,' ').trim()}
+out.push(mk({authors:(f.author||'').split(/\s+and\s+/).join('; '),year:f.year,title:f.title,journal:f.journal||f.booktitle||f.publisher,doi:f.doi||f.url,cites:f.cited_by||f.citations}))});return out}
+function parseRis(x){const out=[];let o=null;for(const ln of x.split(/\r?\n/)){const m=ln.match(/^([A-Z][A-Z0-9])\s*-\s*(.*)$/);if(!m)continue;const k=m[1],v=m[2].trim();
+if(k=='TY')o={a:[]};else if(k=='ER'){if(o)out.push(mk({authors:o.a.join('; '),year:o.y,title:o.t,journal:o.j,doi:o.d||o.u}));o=null}
+else if(o){if(k=='AU'||k=='A1')o.a.push(v);else if(k=='PY'||k=='Y1'||k=='DA')o.y=o.y||v;else if(k=='TI'||k=='T1')o.t=v;else if(k=='JO'||k=='JF'||k=='T2'||k=='JA')o.j=o.j||v;else if(k=='DO')o.d=v;else if(k=='UR')o.u=v}}return out}
+function parseEnw(x){return x.split(/\n\s*\n/).map(b=>{const o={a:[]};b.split(/\r?\n/).forEach(l=>{const m=l.match(/^%(\w) (.*)$/);if(!m)return;const v=m[2].trim();
+if(m[1]=='A')o.a.push(v);else if(m[1]=='T')o.t=v;else if(m[1]=='D')o.y=v;else if(m[1]=='J'||m[1]=='B')o.j=o.j||v;else if(m[1]=='R')o.d=v;else if(m[1]=='U')o.u=v});
+return mk({authors:o.a.join('; '),year:o.y,title:o.t,journal:o.j,doi:o.d||o.u})}).filter(r=>r.title)}
+function csvRows(s){const rows=[];let r=[],c='',q=false;for(let i=0;i<s.length;i++){const ch=s[i];
+if(q){if(ch=='"'){if(s[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}
+else if(ch=='"')q=true;else if(ch==','){r.push(c);c=''}
+else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&s[i+1]=='\n')i++;r.push(c);c='';rows.push(r);r=[]}else c+=ch}
+if(c||r.length){r.push(c);rows.push(r)}return rows}
+function parseCsv(x){const R=csvRows(x);if(R.length<2)return[];const h=R[0].map(s=>s.trim().toLowerCase());
+const f=(...res)=>{for(const re of res){const i=h.findIndex(s=>re.test(s));if(i>=0)return i}return -1};
+const ia=f(/author/),iy=f(/^year$|pub.*year|year|date/),it=f(/title/),ij=f(/journal|source|venue|^publication$/,/publication/),ic=f(/cite|citation/),id=f(/doi/,/url|link/);
+return R.slice(1).map(r=>{let a=ia>=0?r[ia]||'':'';if(a&&!a.includes(';'))a=a.replace(/,\s*/g,'; ');
+return mk({authors:a,year:iy>=0?r[iy]:'',title:it>=0?r[it]:'',journal:ij>=0?r[ij]:'',doi:id>=0?r[id]:'',cites:ic>=0?r[ic]:0})}).filter(r=>r.title)}
+function parse(x){x=x.replace(/^\uFEFF/,'');
+if(/^\s*@\w+\s*\{/m.test(x))return parseBib(x);if(/^TY\s*-/m.test(x))return parseRis(x);if(/^%[0A-Z] /m.test(x))return parseEnw(x);return parseCsv(x)}
+const key=r=>r.title.toLowerCase().replace(/[\s\p{P}]+/gu,'');
+function load(){const tx=files.map(f=>f.text),v=$('#ta').value.trim();if(v)tx.push(v);
+let all=[];tx.forEach(x=>{try{all=all.concat(parse(x))}catch(e){}});
+const old=new Map(recs.map(r=>[key(r),r])),seen=new Set(),n=[];
+all.forEach(r=>{const k=key(r);if(!k||seen.has(k))return;seen.add(k);n.push(old.get(k)||r)});
+recs=n;err=!n.length}
+
+/* ---------- chart data ---------- */
+const SW=new Set('the and for with from that this are was were into using use based study analysis effect effects their between among through over under about via how what which when towards toward case new'.split(' '));
+const topN=(m,n)=>Object.entries(m).sort((a,b)=>b[1]-a[1]||(a[0]>b[0]?1:-1)).slice(0,n);
+const inc=(m,k)=>{m[k]=(m[k]||0)+1};
+function defs(){const yc={},jc={},ac={},pc={},kc={},sum={};
+recs.forEach(r=>{if(r.year){inc(yc,r.year);inc(pc,Math.floor(r.year/5)*5);sum[r.year]=(sum[r.year]||0)+r.cites}
+if(r.journal)inc(jc,r.journal);r.authors.split(/;\s*/).filter(Boolean).forEach(a=>inc(ac,a))});
+const seg=window.Intl&&Intl.Segmenter?new Intl.Segmenter('th',{granularity:'word'}):null;
+recs.forEach(r=>{const w=seg?[...seg.segment(r.title.toLowerCase())].filter(s=>s.isWordLike).map(s=>s.segment):r.title.toLowerCase().split(/[^\p{L}\p{M}]+/u);
+w.filter(x=>x.length>3&&!SW.has(x)&&!/^\d+$/.test(x)).forEach(x=>inc(kc,x))});
+const ys=Object.keys(yc).map(Number).sort((a,b)=>a-b),yl=[];if(ys.length)for(let y=ys[0];y<=ys[ys.length-1];y++)yl.push(y);
+const cnt=yl.map(y=>yc[y]||0);let s=0;const cum=cnt.map(v=>s+=v);
+const avg=yl.map(y=>yc[y]?Math.round(sum[y]/yc[y]*10)/10:0);
+const tc=recs.filter(r=>r.cites>0).sort((a,b)=>b.cites-a.cites).slice(0,10);
+const pk=Object.keys(pc).map(Number).sort((a,b)=>a-b);
+const o=[{id:'c1',type:'bar',l:yl,v:cnt},{id:'c2',type:'line',l:yl,v:cum},
+{id:'c3',type:'barh',l:topN(jc,10).map(e=>e[0]),v:topN(jc,10).map(e=>e[1])},
+{id:'c4',type:'doughnut',l:pk.map(k=>k+'-'+(k+4)),v:pk.map(k=>pc[k])},
+{id:'c5',type:'barh',l:topN(ac,10).map(e=>e[0]),v:topN(ac,10).map(e=>e[1])},
+{id:'c6',type:'barh',l:topN(kc,15).map(e=>e[0]),v:topN(kc,15).map(e=>e[1])}];
+if(tc.length){o.push({id:'c7',type:'barh',l:tc.map(r=>(r.authors.split(';')[0].split(',')[0].trim().slice(0,25)||'?')+' ('+(r.year||'-')+')'),v:tc.map(r=>r.cites)});
+o.push({id:'c8',type:'line',l:yl,v:avg,dec:true})}
+return o.filter(d=>d.l.length)}
+
+const P=['#0f6b6b','#c8861d','#3b7ea1','#7a9e3a','#a64b5d','#5b5ea6','#2a9d8f','#e07a3f','#6c757d','#8d6e63','#b0b84a','#4a4a4a'];
+const BG={id:'bg',beforeDraw(c){const x=c.ctx;x.save();x.globalCompositeOperation='destination-over';x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.restore()}};
+function cfg(d,show,ex){const dn=d.type=='doughnut',ln=d.type=='line',h=d.type=='barh',fs=ex?20:12;
+const lab=d.l.map(x=>String(x).length>45?String(x).slice(0,44)+'…':x);
+const tick=d.dec?{}:{precision:0};
+const sc=dn?{}:h?{x:{beginAtZero:true,ticks:tick},y:{grid:{display:false}}}:{x:{grid:{display:false}},y:{beginAtZero:true,ticks:tick}};
+const op={responsive:!ex,maintainAspectRatio:false,font:{size:fs},layout:{padding:{top:ex?30:18,right:ex?60:34}},
+plugins:{legend:{display:dn,position:'right'},title:{display:ex,text:t(d.id),font:{size:30}},
+datalabels:{display:show,clip:false,color:dn?'#fff':'#14232e',anchor:dn?'center':'end',align:dn?'center':ln?'top':'end',font:{size:fs,weight:'bold'}}},scales:sc};
+if(h)op.indexAxis='y';if(ex){op.animation=false;op.devicePixelRatio=1}
+return{type:dn?'doughnut':ln?'line':'bar',plugins:[BG],
+data:{labels:lab,datasets:[{label:t(d.id),data:d.v,backgroundColor:dn?P:ln?'rgba(15,107,107,.15)':P[0],borderColor:ln?P[0]:undefined,fill:ln,tension:.25,pointRadius:ln?4:undefined,borderRadius:dn?0:3}]},options:op}}
+
+function png(d){const W=1600,H=d.type=='barh'?1000:900,cv=document.createElement('canvas');cv.width=W;cv.height=H;
+const ch=new Chart(cv,cfg(d,!!nums[d.id],true));const a=document.createElement('a');a.href=cv.toDataURL('image/png');a.download=d.id+'_'+L+'.png';a.click();ch.destroy()}
+
+function render(){Object.values(charts).forEach(c=>c.destroy());charts={};const g=$('#grid');g.innerHTML='';D=defs();
+D.forEach(d=>{const card=document.createElement('div');card.className='card';
+card.innerHTML='<div class="ct"><h3>'+t(d.id)+'</h3><div class="ctl"><label><input type="checkbox"'+(nums[d.id]?' checked':'')+'> <span>'+t('num')+'</span></label><button>'+t('png')+'</button></div></div><div class="cv" style="height:'+(d.type=='barh'?380:300)+'px"><canvas></canvas></div>';
+g.append(card);const cb=card.querySelector('input'),ch=new Chart(card.querySelector('canvas'),cfg(d,!!nums[d.id],false));charts[d.id]=ch;
+cb.onchange=()=>{nums[d.id]=cb.checked;ch.options.plugins.datalabels.display=cb.checked;ch.update()};
+card.querySelector('button').onclick=()=>png(d)});
+$('#cs').hidden=!D.length}
+
+/* ---------- matrix + excel ---------- */
+const COLS=['no','authors','year','title','journal','doi','cites','objective','method','sample','findings','limits'];
+function mxr(){const tb=$('#tb');tb.innerHTML='<thead><tr>'+COLS.map(c=>'<th class="'+c+'">'+t('h_'+c)+'</th>').join('')+'</tr></thead>';
+const b=document.createElement('tbody');
+recs.forEach((r,i)=>{const tr=document.createElement('tr');
+COLS.forEach(c=>{const td=document.createElement('td');
+if(c=='no')td.textContent=i+1;else{td.contentEditable=true;td.textContent=r[c]??'';
+td.oninput=()=>{const v=td.textContent;r[c]=c=='year'?yr(v):c=='cites'?(+v||0):v}}
+tr.append(td)});b.append(tr)});tb.append(b)}
+function xl(){if(!recs.length){run();if(!recs.length)return}
+const rows=[COLS.map(c=>t('h_'+c))];recs.forEach((r,i)=>rows.push(COLS.map(c=>c=='no'?i+1:(r[c]??''))));
+const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[5,30,7,50,28,28,10,30,26,22,36,30].map(w=>({wch:w}));
+const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Matrix');XLSX.writeFile(wb,'literature_review_matrix.xlsx')}
+
+/* ---------- ui ---------- */
+function setMsg(){$('#msg').textContent=err?t('empty'):recs.length?t('ok').replace('{n}',recs.length):''}
+function run(){load();setMsg();if(recs.length){try{render()}catch(e){$('#msg').textContent='Chart error: '+e.message}if(showMx)mxr()}else{$('#cs').hidden=true}}
+function apply(){document.documentElement.lang=L;
+document.querySelectorAll('[data-i]').forEach(e=>e.textContent=t(e.dataset.i));
+$('#ta').placeholder=t('ph');$('#lang').textContent=t('lang');$('#mx').textContent=showMx?t('hidemx'):t('showmx');
+setMsg();if(recs.length){render();if(showMx)mxr()}}
+$('#lang').onclick=()=>{L=L=='th'?'en':'th';apply()};
+$('#go').onclick=run;
+$('#mx').onclick=()=>{if(!recs.length)run();if(!recs.length)return;showMx=!showMx;$('#ms').hidden=!showMx;if(showMx)mxr();$('#mx').textContent=showMx?t('hidemx'):t('showmx')};
+$('#xl').onclick=xl;
+$('#allnum').onchange=e=>document.querySelectorAll('#grid input').forEach(i=>{i.checked=e.target.checked;i.onchange()});
+$('#f').onchange=async e=>{files=[];for(const f of e.target.files)files.push({name:f.name,text:await f.text()});$('#fl').textContent=files.map(f=>f.name).join(', ')};
+$('#rs').onclick=()=>{Object.values(charts).forEach(c=>c.destroy());charts={};files=[];recs=[];nums={};showMx=false;err=false;
+$('#ta').value='';$('#f').value='';$('#fl').textContent='';$('#grid').innerHTML='';$('#allnum').checked=false;$('#cs').hidden=true;$('#ms').hidden=true;$('#tb').innerHTML='';apply()};
+apply();
+try{Chart.register(ChartDataLabels);Chart.defaults.font.family='Sarabun,sans-serif'}catch(e){$('#msg').textContent='โหลดไลบรารีกราฟไม่สำเร็จ ตรวจสอบอินเทอร์เน็ตแล้วเปิดไฟล์ใหม่ / Could not load chart libraries. Check your internet connection and reopen the file.'}
+</script>
+</body>
+</html>
